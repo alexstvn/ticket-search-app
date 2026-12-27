@@ -1,0 +1,144 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ticket Resolution Search Chat</title>
+<link rel="stylesheet" href="style.css">
+</head>
+<body>
+
+<header class="hero">
+  <h1>Ticket Resolution Search Chat</h1>
+</header>
+
+<main class="page">
+
+  <section class="search-bar-row">
+    <input id="queryInput" type="text" placeholder="Type your ticket issue description here..." autocomplete="off">
+    <button id="searchBtn" class="btn btn-primary">Search</button>
+    <button id="filterBtn" class="btn btn-outline">Filter</button>
+  </section>
+
+  <div class="threshold-row">
+    <span class="threshold-label">Min. match</span>
+    <input type="range" id="matchThreshold" min="0" max="100" value="40" step="5">
+    <span id="thresholdValue">40%</span>
+  </div>
+
+  <div class="mode-row">
+    <span class="threshold-label">Search mode</span>
+    <div class="mode-dropdown" id="modeDropdown">
+      <button class="mode-trigger" id="modeTrigger" type="button" aria-haspopup="listbox" aria-expanded="false">
+        <span id="modeTriggerLabel">Smart Search</span>
+        <svg class="mode-chevron" xmlns="http://www.w3.org/2000/svg" width="10" height="10" viewBox="0 0 10 10" aria-hidden="true"><path fill="currentColor" d="M5 7L0 2h10z"/></svg>
+      </button>
+      <div class="mode-menu hidden" id="modeMenu" role="listbox"></div>
+    </div>
+    <span class="mode-hint" id="modeHint"></span>
+  </div>
+
+  <section id="filterPanel" class="filter-panel hidden">
+    <div class="filter-field">
+      <label>Date field</label>
+      <select id="dateField">
+        <option value="Created">Created</option>
+        <option value="Resolved">Resolved</option>
+      </select>
+    </div>
+    <div class="filter-field">
+      <label>From</label>
+      <input type="date" id="dateFrom">
+    </div>
+    <div class="filter-field">
+      <label>To</label>
+      <input type="date" id="dateTo">
+    </div>
+    <div class="filter-field">
+      <label>Priority</label>
+      <select id="priorityFilter" multiple></select>
+    </div>
+    <div class="filter-field">
+      <label>Assignment group</label>
+      <select id="groupFilter" multiple></select>
+    </div>
+    <div class="filter-field">
+      <label>State</label>
+      <select id="stateFilter" multiple></select>
+    </div>
+    <div class="filter-actions">
+      <button id="clearFiltersBtn" class="btn btn-outline btn-small">Clear</button>
+      <button id="applyFiltersBtn" class="btn btn-primary btn-small">Apply</button>
+    </div>
+  </section>
+
+  <p id="statusLine" class="status-line hidden"></p>
+
+  <div class="results-header-row">
+    <h2 id="resultsHeading" class="results-heading hidden"></h2>
+    <button id="autoAssignBtn" class="btn btn-outline btn-small hidden">Auto-Assign Ticket</button>
+  </div>
+  <p id="llmInfo" class="llm-info hidden"></p>
+
+  <section id="resultsGrid" class="results-grid"></section>
+
+  <p id="emptyState" class="empty-state hidden">
+    No matching tickets yet — try describing the issue in a different way, or search a ticket number directly.
+  </p>
+
+</main>
+
+<div id="detailOverlay" class="overlay hidden">
+  <div class="detail-panel">
+    <button id="closeDetailBtn" class="close-x" aria-label="Close">&times;</button>
+    <h3 id="detailShortDesc"></h3>
+    <div class="detail-badges">
+      <span class="badge badge-outline" id="detailDate"></span>
+      <span class="badge badge-solid" id="detailMatch"></span>
+    </div>
+
+    <div id="rationaleBox" class="rationale-box hidden">
+      <span id="rationaleText"></span>
+    </div>
+
+    <h4>Description</h4>
+    <p id="detailDescription" class="detail-text"></p>
+
+    <hr>
+
+    <h4>Resolution</h4>
+    <p id="detailResolution" class="detail-text"></p>
+
+    <hr id="workNotesHr" class="hidden">
+    <h4 id="workNotesHeading" class="hidden">Work Notes &amp; Comments</h4>
+    <div id="detailWorkNotes"></div>
+
+    <div class="detail-meta">
+      <span id="detailPriority"></span>
+      <span id="detailGroup"></span>
+      <span id="detailState"></span>
+      <span id="detailAssigned"></span>
+    </div>
+
+    <div class="detail-actions">
+      <!-- <button id="resolvedBtn" class="btn btn-primary">This Resolved My Issue</button> -->
+      <button id="returnBtn" class="btn btn-outline">Return to Results</button>
+    </div>
+  </div>
+</div>
+
+<div id="assignOverlay" class="overlay hidden">
+  <div class="assign-panel">
+    <button id="closeAssignBtn" class="close-x" aria-label="Close">&times;</button>
+    <h3>Auto-Assign Suggestion</h3>
+    <p class="assign-subtext">Based on who resolved similar past tickets</p>
+    <p id="assignStatus" class="assign-status hidden">Analyzing past resolutions...</p>
+    <div id="assignSuggestions"></div>
+  </div>
+</div>
+
+<div id="toast" class="toast hidden"></div>
+
+<script src="app.js"></script>
+</body>
+</html>
