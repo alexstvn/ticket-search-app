@@ -44,7 +44,7 @@ let lastSearchedQuery = "";
 let currentDetailNumber = null;
 let currentMode = "hybrid"; // default to Smart Search
 let currentSearchId = 0;  // incremented on each search to cancel stale card-rationale fetches
-let _aiStatus = { azure: false, ollama: false, ollama_model: "llama3.2", azure_deployment: "gpt-4o" };
+let _aiStatus = { ollama: false, ollama_model: "llama3.2" };
 
 // ---------------------------------------------------------------------------
 // Mode toggle — custom dropdown
@@ -52,17 +52,10 @@ let _aiStatus = { azure: false, ollama: false, ollama_model: "llama3.2", azure_d
 const MODE_OPTIONS = [
   { value: "vector",     label: "Standard",    desc: "Pure semantic similarity — fast, no AI needed",              aiKey: null },
   { value: "hybrid",     label: "Smart Search", desc: "Keyword + semantic blend — best general-purpose option",    aiKey: null },
-  { value: "llm",        label: "Azure AI",    desc: "Rewrites your query via Azure OpenAI for better results",    aiKey: "azure" },
   { value: "llm_ollama", label: "Ollama AI",   desc: "Rewrites your query using a local Ollama model",             aiKey: "ollama" },
 ];
 
 function _buildHint(mode) {
-  if (mode === "llm") {
-    if (_aiStatus.azure) {
-      return { text: `Azure OpenAI (${_aiStatus.azure_deployment}) · rewrites your query for better results`, state: "ok" };
-    }
-    return { text: "Azure credentials not configured — set AZURE_OPENAI_ENDPOINT and AZURE_OPENAI_API_KEY to enable", state: "warning" };
-  }
   if (mode === "llm_ollama") {
     if (_aiStatus.ollama) {
       return { text: `Ollama (${_aiStatus.ollama_model}) · rewrites your query for better results`, state: "ok" };
@@ -83,12 +76,7 @@ function _renderModeMenu() {
 
     let dotClass = "none";
     let descText = opt.desc;
-    if (opt.aiKey === "azure") {
-      dotClass = _aiStatus.azure ? "ok" : "warn";
-      descText = _aiStatus.azure
-        ? `${opt.desc} · ${_aiStatus.azure_deployment} configured`
-        : `${opt.desc} · not configured`;
-    } else if (opt.aiKey === "ollama") {
+    if (opt.aiKey === "ollama") {
       dotClass = _aiStatus.ollama ? "ok" : "warn";
       descText = _aiStatus.ollama
         ? `${opt.desc} · ${_aiStatus.ollama_model} ready`
@@ -249,16 +237,6 @@ async function runSearch() {
   currentSearchId++;
 
   // If AI mode is selected but not configured, show message in results area and stop
-  if (currentMode === "llm" && !_aiStatus.azure) {
-    statusLine.classList.add("hidden");
-    resultsHeading.classList.add("hidden");
-    autoAssignBtn.classList.add("hidden");
-    llmInfo.classList.add("hidden");
-    resultsGrid.innerHTML = "";
-    emptyState.textContent = "Azure credentials not configured — set AZURE_OPENAI_ENDPOINT and AZURE_OPENAI_API_KEY to use this mode.";
-    emptyState.classList.remove("hidden");
-    return;
-  }
   if (currentMode === "llm_ollama" && !_aiStatus.ollama) {
     statusLine.classList.add("hidden");
     resultsHeading.classList.add("hidden");
@@ -271,7 +249,7 @@ async function runSearch() {
   }
 
   statusLine.classList.remove("hidden");
-  statusLine.textContent = (currentMode === "llm" || currentMode === "llm_ollama")
+  statusLine.textContent = currentMode === "llm_ollama"
     ? "AI is interpreting your query..."
     : "Searching among previously resolved tickets...";
   resultsHeading.classList.add("hidden");
@@ -296,7 +274,7 @@ async function runSearch() {
     lastLlmQuery = data.llm_query || null;
     lastSearchedQuery = query;
     renderResults(lastResults, lastLlmQuery);
-    if ((currentMode === "llm" || currentMode === "llm_ollama") && lastSearchedQuery && lastResults.length) {
+    if (currentMode === "llm_ollama" && lastSearchedQuery && lastResults.length) {
       const threshold = parseInt(matchThreshold.value, 10);
       const visibleResults = lastResults.filter(r => r.match_pct != null && r.match_pct >= threshold);
       fetchCardRationales(visibleResults, lastSearchedQuery, currentSearchId);
@@ -436,7 +414,7 @@ async function openDetail(number) {
     overlay.classList.remove("hidden");
 
     // Use already-fetched card rationale if available, otherwise fetch fresh
-    if ((currentMode === "llm" || currentMode === "llm_ollama") && lastSearchedQuery) {
+    if (currentMode === "llm_ollama" && lastSearchedQuery) {
       const srcCard = resultsGrid.querySelector(`[data-number="${CSS.escape(number || "")}"]`);
       const srcText = srcCard?.querySelector(".card-rationale-text");
       const cardRationaleReady = srcText &&
@@ -447,7 +425,7 @@ async function openDetail(number) {
         el("rationaleText").textContent = srcText.textContent;
         el("rationaleBox").classList.remove("hidden");
       } else {
-        fetchRationale(number, lastSearchedQuery, currentMode === "llm_ollama" ? "ollama" : "azure").then((rationale) => {
+        fetchRationale(number, lastSearchedQuery).then((rationale) => {
           if (currentDetailNumber !== number) return;
           if (rationale && !overlay.classList.contains("hidden")) {
             el("rationaleText").textContent = rationale;
@@ -533,7 +511,6 @@ async function undoFeedback(ticketNumber, query, helpfulBtn, notRelevantBtn, und
 // Card rationale — sequential fetch, highest match first
 // ---------------------------------------------------------------------------
 async function fetchCardRationales(results, query, searchId) {
-  const provider = currentMode === "llm_ollama" ? "ollama" : "azure";
   for (const ticket of results) {
     if (currentSearchId !== searchId) break;
 
@@ -546,7 +523,7 @@ async function fetchCardRationales(results, query, searchId) {
     rationaleText.classList.add("card-rationale-loading");
     rationaleEl.classList.remove("hidden");
 
-    const rationale = await fetchRationale(ticket.number, query, provider);
+    const rationale = await fetchRationale(ticket.number, query);
 
     if (currentSearchId !== searchId) break;
 
@@ -630,12 +607,12 @@ function renderWorkNotes(text, container) {
 // ---------------------------------------------------------------------------
 // Rationale
 // ---------------------------------------------------------------------------
-async function fetchRationale(ticketNumber, query, provider = "azure") {
+async function fetchRationale(ticketNumber, query) {
   try {
     const res = await fetch(`${API_BASE}/api/ticket/${encodeURIComponent(ticketNumber)}/rationale`, {
       method: "POST",
       headers: { "Content-Type": "application/json" },
-      body: JSON.stringify({ query, provider }),
+      body: JSON.stringify({ query }),
     });
     if (!res.ok) return "";
     const data = await res.json();

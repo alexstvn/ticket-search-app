@@ -1,26 +1,14 @@
 """
-LLM client for query rewriting and match rationale.
-Supports two providers:
-  - Azure OpenAI (cloud)  — set AZURE_OPENAI_ENDPOINT + AZURE_OPENAI_API_KEY
-  - Ollama (local)        — install Ollama, pull a model, set OLLAMA_MODEL if needed
+LLM client for query rewriting and match rationale, backed by a local Ollama
+model (install Ollama, pull a model, set OLLAMA_MODEL if needed).
 
-Both fall back silently (return empty string) when unavailable.
+Falls back silently (returns empty string / original query) when unavailable.
 """
 
-import config
+import json
+import urllib.request
 
-# ---------------------------------------------------------------------------
-# Azure OpenAI client
-# ---------------------------------------------------------------------------
-try:
-    from openai import AzureOpenAI as _AzureOpenAI
-    _azure_client = _AzureOpenAI(
-        azure_endpoint=config.AZURE_OPENAI_ENDPOINT,
-        api_key=config.AZURE_OPENAI_API_KEY,
-        api_version=config.AZURE_OPENAI_API_VERSION,
-    ) if config.AZURE_OPENAI_ENDPOINT and config.AZURE_OPENAI_API_KEY else None
-except Exception:
-    _azure_client = None
+import config
 
 # ---------------------------------------------------------------------------
 # Ollama client (uses OpenAI-compatible API at localhost:11434)
@@ -35,39 +23,19 @@ except Exception:
     _ollama_client = None
 
 
-def azure_configured() -> bool:
-    """Returns True only if Azure credentials are set AND a test call succeeds."""
-    if _azure_client is None:
-        return False
-    try:
-        _azure_client.chat.completions.create(
-            model=config.AZURE_OPENAI_DEPLOYMENT,
-            messages=[{"role": "user", "content": "hi"}],
-            max_tokens=1,
-            timeout=8,
-        )
-        return True
-    except Exception as e:
-        err = str(e).lower()
-        # Rate-limit or service-busy means credentials ARE valid — just throttled
-        if "429" in err or "rate" in err or "quota" in err:
-            return True
-        return False
-
-
 def ollama_configured() -> bool:
-    """Returns True if Ollama is reachable and has at least one model."""
+    """Returns True if Ollama is reachable and config.OLLAMA_MODEL has been pulled."""
     if _ollama_client is None:
         return False
     try:
-        import urllib.request
         with urllib.request.urlopen(f"{config.OLLAMA_BASE_URL}/api/tags", timeout=2) as resp:
-            import json
             data = json.loads(resp.read())
-            models = data.get("models", [])
-            return len(models) > 0
     except Exception:
         return False
+    wanted = config.OLLAMA_MODEL
+    if ":" not in wanted:
+        wanted += ":latest"  # Ollama reports untagged pulls as "<name>:latest"
+    return any(m.get("name") == wanted for m in data.get("models", []))
 
 
 # ---------------------------------------------------------------------------
@@ -113,26 +81,7 @@ Match keywords (from ticket only):"""
 # ---------------------------------------------------------------------------
 # Internal helpers
 # ---------------------------------------------------------------------------
-def _azure_chat(system: str, user: str, max_tokens: int) -> str:
-    if _azure_client is None:
-        return ""
-    try:
-        response = _azure_client.chat.completions.create(
-            model=config.AZURE_OPENAI_DEPLOYMENT,
-            messages=[
-                {"role": "system", "content": system},
-                {"role": "user", "content": user},
-            ],
-            temperature=0.1,
-            max_tokens=max_tokens,
-            timeout=config.AZURE_OPENAI_TIMEOUT,
-        )
-        return response.choices[0].message.content.strip()
-    except Exception:
-        return ""
-
-
-def _ollama_chat(system: str, user: str, max_tokens: int) -> str:
+def _chat(system: str, user: str, max_tokens: int) -> str:
     if _ollama_client is None:
         return ""
     try:
@@ -154,14 +103,12 @@ def _ollama_chat(system: str, user: str, max_tokens: int) -> str:
 # ---------------------------------------------------------------------------
 # Public API
 # ---------------------------------------------------------------------------
-def rewrite_query(query: str, provider: str = "azure") -> str:
+def rewrite_query(query: str) -> str:
     """
     Return an LLM-rewritten version of `query` suited for semantic search.
-    Returns the original query unchanged if the provider is unavailable.
-    provider: "azure" | "ollama"
+    Returns the original query unchanged if Ollama is unavailable.
     """
-    fn = _ollama_chat if provider == "ollama" else _azure_chat
-    result = fn(_REWRITE_SYSTEM, _REWRITE_USER.format(query=query), max_tokens=60)
+    result = _chat(_REWRITE_SYSTEM, _REWRITE_USER.format(query=query), max_tokens=60)
     return result if result else query
 
 
@@ -170,15 +117,12 @@ def get_match_rationale(
     ticket_short_desc: str,
     ticket_description: str,
     work_comments: str,
-    provider: str = "azure",
 ) -> str:
     """
     Returns a short keyword phrase explaining why the ticket matched the query.
-    Returns an empty string if the provider is unavailable.
-    provider: "azure" | "ollama"
+    Returns an empty string if Ollama is unavailable.
     """
-    fn = _ollama_chat if provider == "ollama" else _azure_chat
-    return fn(
+    return _chat(
         _RATIONALE_SYSTEM,
         _RATIONALE_USER.format(
             query=query,

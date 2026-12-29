@@ -64,24 +64,7 @@ CANDIDATE_MULTIPLIER = 8
 # Tweak/add to match whatever your organization actually uses.
 TICKET_PREFIXES = ["INC", "REQ", "RITM", "CHG", "PRB", "CS", "CASE", "TASK"]
 
-# ---------------------------------------------------------------------------
-# LLM (Azure OpenAI) - query rewriting / enhancement
-# Set these via environment variables or a .env file.
-# The app falls back to pure vector search if any value is missing.
-#
-# How to get these values:
-#   1. Go to portal.azure.com -> your Azure OpenAI resource -> Keys and Endpoint
-#   2. Copy "Endpoint" -> AZURE_OPENAI_ENDPOINT
-#   3. Copy "Key 1"    -> AZURE_OPENAI_API_KEY
-#   4. Go to Azure OpenAI Studio -> Deployments -> copy your deployment name
-# ---------------------------------------------------------------------------
 import os as _os
-
-AZURE_OPENAI_ENDPOINT   = _os.getenv("AZURE_OPENAI_ENDPOINT", "")
-AZURE_OPENAI_API_KEY    = _os.getenv("AZURE_OPENAI_API_KEY", "")
-AZURE_OPENAI_DEPLOYMENT = _os.getenv("AZURE_OPENAI_DEPLOYMENT", "gpt-4o")
-AZURE_OPENAI_API_VERSION = _os.getenv("AZURE_OPENAI_API_VERSION", "2024-02-01")
-AZURE_OPENAI_TIMEOUT    = 30  # seconds; falls back to original query if exceeded
 
 # ---------------------------------------------------------------------------
 # LLM (Ollama) - local AI model for query rewriting / enhancement

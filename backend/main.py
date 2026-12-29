@@ -79,7 +79,7 @@ class SearchRequest(BaseModel):
     query: str
     top_k: int = config.DEFAULT_TOP_K
     filters: Optional[SearchFilters] = None
-    search_mode: str = "vector"  # "vector" | "hybrid" | "llm"
+    search_mode: str = "vector"  # "vector" | "hybrid" | "llm_ollama"
 
 
 class FeedbackRequest(BaseModel):
@@ -95,7 +95,6 @@ class UndoFeedbackRequest(BaseModel):
 
 class RationaleRequest(BaseModel):
     query: str
-    provider: str = "azure"  # "azure" | "ollama"
 
 
 class TicketScore(BaseModel):
@@ -237,12 +236,10 @@ def health():
 
 @app.get("/api/ai-status")
 def ai_status():
-    """Reports which AI providers are configured and reachable."""
+    """Reports whether the local Ollama model is reachable."""
     return {
-        "azure": llm_service.azure_configured(),
         "ollama": llm_service.ollama_configured(),
         "ollama_model": config.OLLAMA_MODEL,
-        "azure_deployment": config.AZURE_OPENAI_DEPLOYMENT,
     }
 
 
@@ -285,12 +282,11 @@ def search(req: SearchRequest):
     index = _state["index"]
     df = _state["df"]
 
-    # 2) Optionally rewrite the query via an LLM (llm / llm_ollama modes)
+    # 2) Optionally rewrite the query via the local LLM (llm_ollama mode)
     search_query = query
     llm_query = None
-    if req.search_mode in ("llm", "llm_ollama"):
-        provider = "ollama" if req.search_mode == "llm_ollama" else "azure"
-        rewritten = llm_service.rewrite_query(query, provider=provider)
+    if req.search_mode == "llm_ollama":
+        rewritten = llm_service.rewrite_query(query)
         if rewritten and rewritten.lower() != query.lower():
             llm_query = rewritten
             search_query = rewritten
@@ -300,12 +296,7 @@ def search(req: SearchRequest):
         candidates, response_mode = _hybrid_search(query, top_k, req.filters, model, index, df)
     else:
         # 3b) VECTOR / LLM mode — pure FAISS semantic search
-        if req.search_mode == "llm":
-            mode_label = "llm_enhanced_azure"
-        elif req.search_mode == "llm_ollama":
-            mode_label = "llm_enhanced_ollama"
-        else:
-            mode_label = "semantic"
+        mode_label = "llm_enhanced_ollama" if req.search_mode == "llm_ollama" else "semantic"
         candidates, response_mode = _semantic_search(
             search_query, query, top_k, req.filters, model, index, df,
             mode_label=mode_label,
@@ -531,7 +522,6 @@ def get_ticket_rationale(number: str, req: RationaleRequest):
         ticket_short_desc=safe_get(row, config.COL_SHORT_DESCRIPTION),
         ticket_description=safe_get(row, config.COL_DESCRIPTION),
         work_comments=safe_get(row, config.COL_COMMENTS_WORK_NOTES),
-        provider=req.provider,
     )
     return {"rationale": rationale}
 

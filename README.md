@@ -18,14 +18,13 @@ A ticket-handling tool that helps support teams find **previously resolved ticke
 
 - **Natural-language search** over past tickets using sentence embeddings + FAISS
 - **Direct ticket lookup:** typing `INC0010042` jumps straight to that ticket
-- **Four search modes**
+- **Three search modes**
 
   | Mode | What it does | Needs AI? |
   |---|---|---|
   | **Standard** | Pure semantic similarity: finds tickets that *mean* the same thing even if the words differ | No |
   | **Smart Search** | Hybrid BM25 keyword + semantic scoring; acronyms and quoted phrases in the query are treated as must-match terms | No |
-  | **Azure AI** | Rewrites the query with Azure OpenAI before searching, and explains each match with keywords | Azure credentials |
-  | **Ollama AI** | Same as Azure AI, using a local model | Ollama installed |
+  | **Ollama AI** | Rewrites the query with a local LLM before searching, and explains each match with keywords | Ollama installed |
 
 - **Feedback loop:** "Helpful / Not relevant" votes adjust future rankings for similar queries (weighted by query-embedding similarity)
 - **Auto-Assign:** suggests who should take a new ticket based on who resolved the most similar past tickets
@@ -36,17 +35,17 @@ A ticket-handling tool that helps support teams find **previously resolved ticke
 
 **Backend:** Python, FastAPI, sentence-transformers (`all-MiniLM-L6-v2`), FAISS, rank-bm25, pandas
 **Frontend:** vanilla HTML/CSS/JS (served by FastAPI)
-**Optional LLM:** Azure OpenAI or Ollama (OpenAI-compatible API)
+**Optional LLM:** Ollama, run locally via its OpenAI-compatible API
 
 ---
 
 ## Quick start
 
-Requires **Python 3.10+**.
+Requires **Python 3.10–3.12**. The pinned dependencies (pandas, numpy, faiss) don't ship prebuilt wheels for newer Python versions, so `pip install` will fail on e.g. 3.13+. Check with `python3 --version`; if needed, create the venv with a specific version such as `python3.11 -m venv venv`.
 
 ```bash
 cd backend
-python -m venv venv
+python3.11 -m venv venv           # or any Python 3.10–3.12
 source venv/bin/activate          # Windows: venv\Scripts\activate
 pip install -r requirements.txt
 
@@ -54,7 +53,7 @@ pip install -r requirements.txt
 python generate_sample_data.py --rows 300
 
 # Build the search index (first run downloads the ~90 MB embedding model)
-python build_index.py
+python3 build_index.py
 
 # Start the app
 uvicorn main:app --reload
@@ -87,24 +86,9 @@ Point `RAW_EXCEL_PATH` in [`backend/config.py`](backend/config.py) at an Excel e
 
 ---
 
-## Optional: AI search modes
+## Optional: Ollama AI mode
 
-### Azure OpenAI
-
-Create `backend/.env` (gitignored):
-
-```
-AZURE_OPENAI_ENDPOINT=https://your-resource-name.openai.azure.com/
-AZURE_OPENAI_API_KEY=your-key-here
-AZURE_OPENAI_DEPLOYMENT=gpt-4o
-AZURE_OPENAI_API_VERSION=2024-02-01
-```
-
-Then `pip install python-dotenv` and add `from dotenv import load_dotenv; load_dotenv()` to the top of `backend/main.py`, or simply export the variables in your shell. Restart the server and pick **Azure AI** in the mode dropdown. A green dot means it's connected.
-
-### Ollama (fully local)
-
-Install [Ollama](https://ollama.com), run `ollama pull llama3.2`, and restart the server. Set `OLLAMA_MODEL` in `config.py` (or as an env var) to use a different model.
+Install [Ollama](https://ollama.com), run `ollama pull llama3.2`, and restart the server. Pick **Ollama AI** in the mode dropdown; a green dot means the model is ready. Set `OLLAMA_MODEL` in `config.py` (or as an env var) to use a different model. Everything runs locally, and no data leaves your machine.
 
 ---
 
@@ -128,7 +112,7 @@ backend/
   generate_sample_data.py  Generates the synthetic demo dataset
   config.py                Column names, model choice, weights, paths
   keyword_search.py        BM25 index + must-match term extraction
-  llm_service.py           Azure OpenAI / Ollama clients for query rewrite & rationale
+  llm_service.py           Ollama client for query rewrite & match rationale
   feedback_store.py        Persists feedback and computes score adjustments
   data/tickets.xlsx        Synthetic sample data
 frontend/
